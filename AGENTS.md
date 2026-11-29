@@ -14,7 +14,7 @@ open-chatbot：本地优先、纯前端、无自建后端的多供应商聊天�
 
 - Node 22+；**pnpm 钉 9.15.9**（`packageManager` + CI）。**勿升 pnpm 10+**：不读 `package.json` 的 `pnpm.patchedDependencies`，破坏补丁与 frozen-lockfile。
 - `pnpm install` / `pnpm dev`(8090) / `pnpm type`(tsc) / `pnpm lint`(oxlint)。
-- `pnpm build` 脚本是 unix 写法；Windows 本地需 cross-env，CI(ubuntu)正常。
+- `pnpm build` 已用 cross-env 跨平台（Windows/CI 均可）；产物 `dist/`，`release/*.zip` 为完全体打包包。
 - TS strict + NodeNext：import 用 `.js` 后缀、类型用 `import type`；noUnusedLocals/Parameters 开启。
 - 提交/推送：`git push origin main`（SSH）。**workspace-write 沙箱会拒 `.git` 写入**，git 命令需 `sandbox_permissions: danger-full-access`。
 - 推送后 CI 自动部署；用 `gh run watch <id> --exit-status` 验证。
@@ -55,6 +55,8 @@ open-chatbot：本地优先、纯前端、无自建后端的多供应商聊天�
 
 - 同步核心+设置 UI/徽标+一键重置；UTF-8 补丁；pnpm 钉版。
 - P1 wire+门控；P2 单独标题+余额归类；P3 base64 图片；P4 enable_search 来源+Web Speech。
+- 历史搜索（Fuse.js + 居中弹层 SearchDialog）；按供应商存 API key。
+- 打包：cross-env 跨平台 `pnpm build` + `release/*.zip`（release/ 已 gitignore）；PWA manifest+图标+最小 SW；`android/` 纯 WebView 套壳工程（**本机无 Java/Gradle/Android SDK，APK 需 Android Studio 出**，见 android/README.md）。
 - 提交链（新→旧）：`c55bd47`(P4) `2241989`(P3) `5bfd23e`(P2) `8eb7cc5`(P1) `2eaf3c6`(pnpm钉) `045dd26`(UTF-8补丁) `e9f9b28`(重置按钮) `fa03de4`(dashscope openai) `616810c`(首提)。
 
 ## 6. 可选待办（未做，按需）

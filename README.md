@@ -51,6 +51,12 @@ pnpm dev        # http://localhost:8090
 
 `pnpm build` 脚本为 unix 写法（`rm -rf` / `NODE_ENV=`），Windows 本地需 `cross-env` 或直接调 rspack；CI（ubuntu）不受影响。
 
+## 打包与移动端
+
+- **完全体包**：`pnpm build`（cross-env 跨平台）产出 `dist/`；`release/open-chatbot-<版本>.zip` 为打包产物，解压后双击 `index.html` 或放任意静态服务器即可用。
+- **PWA**：含 manifest + 图标 + 最小 Service Worker，HTTPS 下 Android Chrome 可"添加到主屏幕"安装为应用。
+- **安卓套壳**：[android/](android/README.md) 为纯 WebView Gradle 工程（无第三方依赖），用 Android Studio 打开即可出 APK；本机无 Android SDK 时不在此编译。
+
 ## 文档
 
 - [AGENTS.md](AGENTS.md)：agent 断点续作指南（架构、约定、已知限制、当前进度）。
