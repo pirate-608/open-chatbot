@@ -4,7 +4,11 @@
 
 能力：JS / DOM storage（IndexedDB 同步）、附件文件选择、麦克风（Web Speech 语音）、返回键网页回退、外链跳系统浏览器。
 
-## 出 APK（本机无 Android SDK，需 Android Studio）
+## 出 APK（推荐：GitHub Actions，无需本地 SDK）
+
+推送 `android/**` 或手动触发 `.github/workflows/android.yml`（ubuntu-latest）：JDK17 + Android SDK34 + Gradle8.7 自动 `assembleDebug`，产物在 Actions 运行页 **Artifacts → open-chatbot-apk** 下载 `app-debug.apk`。
+
+## 出 APK（本地，需 Android Studio）
 
 1. 安装 [Android Studio](https://developer.android.com/studio)（自带 JDK + SDK）。
 2. **Open** 选择本 `android/` 目录，等待 Gradle sync（首次下载 AGP 8.5 / Gradle 8.7 / SDK 34）。
