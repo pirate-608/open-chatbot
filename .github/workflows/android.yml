@@ -3,13 +3,14 @@ name: Build Android APK
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -47,3 +48,16 @@ jobs:
           name: open-chatbot-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # tag 推送时直接发 Release（用内置 GITHUB_TOKEN，无需 PAT）。
+      - name: Publish Release with APK
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "${{ github.ref_name }}" \
+            --notes "Open Chatbot ${{ github.ref_name }} — Android APK (WebView wrapper)" \
+          || gh release upload "${{ github.ref_name }}" \
+            android/app/build/outputs/apk/debug/app-debug.apk --clobber
