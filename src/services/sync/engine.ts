@@ -24,7 +24,8 @@ export class SyncEngine {
       owner: config.owner,
       repo: config.repo,
       branch: config.branch ?? 'main',
-      useRawContent: true,
+      // 私有数据仓库 raw 通道需鉴权、浏览器预检必败；直接走 REST，避免 CORS 噪声。
+      useRawContent: false,
       onSyncStatusChange: config.onStatus,
     })
   }

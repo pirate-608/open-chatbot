@@ -3,7 +3,9 @@ const CACHE = 'open-chatbot-v1'
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return
+  const url = new URL(event.request.url)
+  // 只缓存同源 http(s) GET；跳过 chrome-extension 等协议，避免 Cache.put 抛错。
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.protocol.startsWith('http')) return
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -11,6 +13,8 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE).then((cache) => cache.put(event.request, copy))
         return response
       })
-      .catch(() => caches.match(event.request))
+      .catch(() =>
+        caches.match(event.request).then((cached) => cached ?? new Response('offline', { status: 503 }))
+      )
   )
 })

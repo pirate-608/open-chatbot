@@ -70,6 +70,27 @@ const upsert = async <T>(db: LocalDB, collection: string, id: string, data: T): 
   }
 }
 
+/**
+ * 把待推送队列裁剪到单文件预算内（gittersync 一次 push 打包全部 pending，超 1MiB 必败）。
+ * 被裁掉的条目下一轮 reconcile 会因远端落后而重新镜像入队，逐步排空。
+ */
+const trimQueue = async (db: LocalDB, budget = 500_000): Promise<void> => {
+  const pending = await db.getPendingChangelogEntries()
+  let total = 0
+  const drop: number[] = []
+  for (const entry of pending) {
+    const size = JSON.stringify(entry).length
+    if (total + size > budget) {
+      drop.push(entry.localId as number)
+    } else {
+      total += size
+    }
+  }
+  if (drop.length) {
+    await db.clearChangelogEntries(drop)
+  }
+}
+
 /** 单条消息序列化超过 ~900KB 时跳过远端镜像（GitHub 单文件 1MiB 限），仅留本地。 */
 const OVERSIZE = 900_000
 
@@ -79,14 +100,6 @@ const reconcile = async (): Promise<void> => {
   }
   reconciling = true
   try {
-    // 清理历史遗留的超限定 changelog 条目，避免 push 永远失败、队列只增不减。
-    const pending = await engine.localDb.getPendingChangelogEntries()
-    const oversizeIds = pending
-      .filter((entry) => JSON.stringify(entry).length > OVERSIZE)
-      .map((entry) => entry.localId as number)
-    if (oversizeIds.length) {
-      await engine.localDb.clearChangelogEntries(oversizeIds)
-    }
     const db = engine.localDb
     const remoteSessions = await db.getAllDocuments<SessionDocData>(SESSIONS)
 
@@ -107,7 +120,6 @@ const reconcile = async (): Promise<void> => {
       }
     }
     let changed = 0
-    let batchBytes = 0
     for (const summary of summaries) {
       const remote = await db.getDocument<SessionDocData>(SESSIONS, summary.id)
       if (remote && !remote.deleted_at && remote.data.updatedAt >= summary.updatedAt) {
@@ -127,13 +139,9 @@ const reconcile = async (): Promise<void> => {
         await upsert(db, messageCollection(session.id), message.id, messageToData(session.id, message))
       }
       changed++
-      batchBytes += size
-      if (batchBytes > 500_000) {
-        await engine.push().catch(() => {})
-        batchBytes = 0
-      }
     }
-    if (batchBytes > 0) {
+    if (changed > 0) {
+      await trimQueue(db)
       await engine.push().catch(() => {})
     }
 
@@ -182,7 +190,6 @@ export const rebuildSyncFromLocal = async (): Promise<number> => {
   const db = engine.localDb
   const summaries = await idb.loadSessionSummaries()
   let mirrored = 0
-  let batchBytes = 0
   for (const summary of summaries) {
     const session = await idb.loadSession(summary.id)
     if (!session) {
@@ -197,13 +204,9 @@ export const rebuildSyncFromLocal = async (): Promise<number> => {
       await upsert(db, messageCollection(session.id), message.id, messageToData(session.id, message))
     }
     mirrored++
-    batchBytes += size
-    if (batchBytes > 500_000) {
-      await engine.push().catch(() => {})
-      batchBytes = 0
-    }
   }
-  if (batchBytes > 0) {
+  if (mirrored > 0) {
+    await trimQueue(db)
     await engine.push().catch(() => {})
   }
   return mirrored
