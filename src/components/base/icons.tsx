@@ -106,6 +106,18 @@ export const IconDownloadOutline16 = () => (
   </svg>
 )
 
+export const IconPinOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M8 1.5a3 3 0 0 1 3 3c0 1.5-1 2.5-1 4l1.5 1.5H4.5L6 8.5c0-1.5-1-2.5-1-4a3 3 0 0 1 3-3zM8 10v4.5"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
 export const IconEditOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

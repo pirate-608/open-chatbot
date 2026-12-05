@@ -195,4 +195,7 @@ export const zh = {
   syncRebuild: '从本地缓存重建同步',
   syncRebuilt: '已重建 {count} 个会话到同步库',
   syncRebuildFailed: '重建同步失败，请重试',
+  sessionItemMenuPinOption: '置顶',
+  sessionItemMenuUnpinOption: '取消置顶',
+  sessionPinnedGroup: '置顶',
 } as const

@@ -206,4 +206,7 @@ export const en = {
   syncRebuild: 'Rebuild sync from local cache',
   syncRebuilt: 'Rebuilt {count} sessions into sync store',
   syncRebuildFailed: 'Rebuild failed, please retry',
+  sessionItemMenuPinOption: 'Pin',
+  sessionItemMenuUnpinOption: 'Unpin',
+  sessionPinnedGroup: 'Pinned',
 } satisfies Record<keyof typeof zh, string>

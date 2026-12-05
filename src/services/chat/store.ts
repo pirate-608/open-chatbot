@@ -477,6 +477,24 @@ export const selectSession = (id: string) => {
   }
 }
 
+/** 置顶/取消置顶：更新列表与缓存并落盘（未加载的会话也直接写存储）。 */
+export const togglePin = (id: string) => {
+  const pinned = !(get().sessions.find((session) => session.id === id)?.pinned ?? false)
+  set((state) => ({
+    sessions: sortSessions(state.sessions.map((s) => (s.id === id ? { ...s, pinned } : s))),
+  }))
+  const cached = getSession(id)
+  if (cached) {
+    updateSession(id, (session) => ({ ...session, pinned }))
+  }
+  void (async () => {
+    const session = cached ?? (await db.loadSession(id))
+    if (session) {
+      await db.saveSession({ ...session, pinned }).catch(db.reportStorageError('pin session'))
+    }
+  })()
+}
+
 export const renameSession = (id: string, title: string) => {
   if (get().importingHistory || deletingSessions.has(id)) {
     return

@@ -30,6 +30,7 @@ export interface SessionDocData {
   createdAt: number
   updatedAt: number
   rootMessageId?: string | null
+  pinned?: boolean
 }
 
 export interface MessageDocData {
@@ -42,6 +43,7 @@ export const sessionToData = (session: Session): SessionDocData => ({
   createdAt: session.createdAt,
   updatedAt: session.updatedAt,
   rootMessageId: session.rootMessageId,
+  pinned: session.pinned ?? false,
 })
 
 export const summaryFromDoc = (doc: SyncedDocument<SessionDocData>): SessionSummary => ({
@@ -49,6 +51,7 @@ export const summaryFromDoc = (doc: SyncedDocument<SessionDocData>): SessionSumm
   title: doc.data.title,
   createdAt: doc.data.createdAt,
   updatedAt: doc.data.updatedAt,
+  pinned: doc.data.pinned ?? false,
 })
 
 export const messageToData = (sessionId: string, message: Message): MessageDocData => ({
@@ -67,5 +70,6 @@ export const assembleSession = (
   createdAt: meta.data.createdAt,
   updatedAt: meta.data.updatedAt,
   rootMessageId: meta.data.rootMessageId,
+  pinned: meta.data.pinned ?? false,
   messages: [...messages].sort((a, b) => a.createdAt - b.createdAt),
 })
