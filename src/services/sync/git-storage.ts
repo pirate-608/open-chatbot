@@ -1,4 +1,5 @@
 import type { ChatStorage, StoredFile } from '../storage/port.js'
+import * as idb from '../chat/db.js'
 import { MAX_CONTENT_API_BYTES } from './engine.js'
 import type { SyncEngine } from './engine.js'
 import {
@@ -44,10 +45,6 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
         console.error(`[sync] upload file ${file.id} failed`, error)
       }
     }
-  }
-
-  const unsupported = (): never => {
-    throw new Error('历史导入在 GitHub 同步模式下暂不支持，请改用同步自带的备份导入')
   }
 
   return {
@@ -100,19 +97,46 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
       }
     },
 
-    // 暂存式历史导入是本地 IndexedDB 后端的语义；同步模式用 gittersync 自带备份。
-    async clearStaging() {},
-    async addStagingSessions() {
-      unsupported()
-    },
-    async saveStagingFiles() {
-      unsupported()
-    },
-    async updateStagingFileTypes() {
-      unsupported()
-    },
+    // 历史导入：暂存仍走本地 idb（importArchive 直接写本地），提交时先落本地再镜像到同步仓库。
+    clearStaging: idb.clearStaging,
+    addStagingSessions: idb.addStagingSessions,
+    saveStagingFiles: idb.saveStagingFiles,
+    updateStagingFileTypes: idb.updateStagingFileTypes,
     async commitStaging() {
-      return unsupported()
+      const summaries = await idb.commitStaging()
+      const localIds = new Set(summaries.map((summary) => summary.id))
+      // 覆盖语义：同步仓库中不在本次导入内的会话软删除。
+      const existing = await db.getAllDocuments<SessionDocData>(SESSIONS)
+      for (const doc of existing) {
+        if (localIds.has(doc.id)) {
+          continue
+        }
+        await db.deleteDocument(SESSIONS, doc.id)
+        const msgs = await db.queryDocuments<MessageDocData>(MESSAGES, (data) => data.sessionId === doc.id)
+        for (const msg of msgs) {
+          await db.deleteDocument(MESSAGES, msg.id)
+        }
+      }
+      for (const summary of summaries) {
+        const session = await idb.loadSession(summary.id)
+        if (!session) {
+          continue
+        }
+        await upsert(SESSIONS, session.id, sessionToData(session))
+        for (const message of session.messages) {
+          await upsert(MESSAGES, message.id, messageToData(session.id, message))
+          if (message.role === 'user') {
+            for (const file of message.files) {
+              const blob = await idb.loadFile(file.id)
+              if (blob) {
+                await uploadFiles([{ id: file.id, blob }])
+              }
+            }
+          }
+        }
+      }
+      engine.schedulePush()
+      return summaries
     },
 
     reportStorageError(action) {

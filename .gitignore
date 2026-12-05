@@ -10,3 +10,4 @@ build/
 !.env.example
 tmp/
 release/
+deepseek_data-*.zip
