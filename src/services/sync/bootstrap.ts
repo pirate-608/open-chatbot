@@ -106,11 +106,13 @@ const reconcile = async (): Promise<void> => {
     // 本地 → 远端：本地更新/新增的会话镜像到分桶集合；本地已删除的远端软删除。
     const summaries = await idb.loadSessionSummaries()
     const localIds = new Set(summaries.map((summary) => summary.id))
+    let deleted = 0
     for (const doc of remoteSessions) {
       if (localIds.has(doc.id)) {
         continue
       }
       await db.deleteDocument(SESSIONS, doc.id)
+      deleted++
       const msgs = await db.queryDocuments<MessageDocData>(
         messageCollection(doc.id),
         (data) => data.sessionId === doc.id
@@ -140,7 +142,7 @@ const reconcile = async (): Promise<void> => {
       }
       changed++
     }
-    if (changed > 0) {
+    if (changed > 0 || deleted > 0) {
       await trimQueue(db)
       await engine.push().catch(() => {})
     }
