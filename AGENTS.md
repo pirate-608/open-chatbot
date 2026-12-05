@@ -32,7 +32,7 @@ open-chatbot：本地优先、纯前端、无自建后端的多供应商聊天�
   - `sse.ts`/`parseEvent.ts`/`speech.ts`/`errors.ts`。
 - `services/chat/`：`store.ts`（请求构建/标题钩子/imageData）、`reply.ts`（`applyEvent`/`toRequestMessages`/`toUserParam`）、`db.ts`（本地 idb）、`backup.ts`、`types.ts`。
 - `services/storage/`：`port.ts`(`ChatStorage` 接口)、`idb.ts`、`backend.ts`、`index.ts`(facade)。store/backup 以 `import * as db from '../storage/index.js'` 使用。
-- `services/sync/`：`engine.ts`(gittersync 包装)、`codec.ts`(Session↔文档，**每条消息一个文档**)、`git-storage.ts`、`settings.ts`、`bootstrap.ts`(`initStorage`/`syncNow`/`resetSync`)。
+- `services/sync/`：`engine.ts`(gittersync 包装)、`codec.ts`(Session↔文档，**消息按会话哈希分桶 64 集合**，规避单文件 1MiB)、`settings.ts`、`bootstrap.ts`(**本地 idb 唯一读写源** + 后台 reconcile 双向镜像；`initStorage`/`syncNow`/`resetSync`/`rebuildSyncFromLocal`)。`git-storage.ts` 已删除（不再接管读取）。
 - `services/speech/webSpeech.ts` + `components/chatInput/useVoiceInput.ts`(Web Speech 输入兜底) + `services/speech/readAloud.ts`(speechSynthesis 兜底)。
 - UI 门控：`ChatInput.tsx` 按 `caps` 显隐思考/搜索/附件；`settings/SyncSettings.tsx`、`sider/SyncStatusBadge.tsx`。
 
@@ -50,6 +50,7 @@ open-chatbot：本地优先、纯前端、无自建后端的多供应商聊天�
 7. 附件：openai 走 base64 `image_url`、`uploadAttachment` 对非 files-api 供应商 no-op；**历史图片降级省略**；文档附件 openai 不支持；链接阅读 DeepSeek 独有。
 8. 语音：第三方用 Web Speech（识别依赖浏览器）+ speechSynthesis（朗读）。
 9. 含搜索的回复不可续写（与 DeepSeek 一致）。
+10. **同步不接管读取**：本地 idb 始终唯一读写源；同步仅后台 reconcile（远端→本地合并、本地→远端分桶镜像、best-effort push）。单消息序列化 >900KB 跳过远端仅留本地。同步失败/残缺绝不阻塞或清空本地加载。
 
 ## 5. 当前进度（已完成，勿重做）
 
