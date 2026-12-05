@@ -79,6 +79,14 @@ const reconcile = async (): Promise<void> => {
   }
   reconciling = true
   try {
+    // 清理历史遗留的超限定 changelog 条目，避免 push 永远失败、队列只增不减。
+    const pending = await engine.localDb.getPendingChangelogEntries()
+    const oversizeIds = pending
+      .filter((entry) => JSON.stringify(entry).length > OVERSIZE)
+      .map((entry) => entry.localId as number)
+    if (oversizeIds.length) {
+      await engine.localDb.clearChangelogEntries(oversizeIds)
+    }
     await engine.pull().catch(() => {})
     const db = engine.localDb
     const remoteSessions = await db.getAllDocuments<SessionDocData>(SESSIONS)
@@ -116,6 +124,7 @@ const reconcile = async (): Promise<void> => {
       }
     }
     let changed = 0
+    let batchBytes = 0
     for (const summary of summaries) {
       const remote = await db.getDocument<SessionDocData>(SESSIONS, summary.id)
       if (remote && !remote.deleted_at && remote.data.updatedAt >= summary.updatedAt) {
@@ -125,18 +134,23 @@ const reconcile = async (): Promise<void> => {
       if (!session) {
         continue
       }
+      // 超大会话整体仅留本地，避免单 changelog/集合文件超 GitHub 1MiB 限。
+      const size = JSON.stringify(session).length
+      if (size > OVERSIZE) {
+        continue
+      }
       await upsert(db, SESSIONS, session.id, sessionToData(session))
       for (const message of session.messages) {
-        if (JSON.stringify(message).length > OVERSIZE) {
-          continue
-        }
         await upsert(db, messageCollection(session.id), message.id, messageToData(session.id, message))
       }
-      if (++changed % 20 === 0) {
+      changed++
+      batchBytes += size
+      if (batchBytes > 500_000) {
         await engine.push().catch(() => {})
+        batchBytes = 0
       }
     }
-    if (changed > 0) {
+    if (batchBytes > 0) {
       await engine.push().catch(() => {})
     }
   } catch (error) {
@@ -167,23 +181,30 @@ export const rebuildSyncFromLocal = async (): Promise<number> => {
   const db = engine.localDb
   const summaries = await idb.loadSessionSummaries()
   let mirrored = 0
+  let batchBytes = 0
   for (const summary of summaries) {
     const session = await idb.loadSession(summary.id)
     if (!session) {
       continue
     }
+    const size = JSON.stringify(session).length
+    if (size > OVERSIZE) {
+      continue
+    }
     await upsert(db, SESSIONS, session.id, sessionToData(session))
     for (const message of session.messages) {
-      if (JSON.stringify(message).length > OVERSIZE) {
-        continue
-      }
       await upsert(db, messageCollection(session.id), message.id, messageToData(session.id, message))
     }
-    if (++mirrored % 20 === 0) {
+    mirrored++
+    batchBytes += size
+    if (batchBytes > 500_000) {
       await engine.push().catch(() => {})
+      batchBytes = 0
     }
   }
-  await engine.push().catch(() => {})
+  if (batchBytes > 0) {
+    await engine.push().catch(() => {})
+  }
   return mirrored
 }
 
