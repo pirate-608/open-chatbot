@@ -87,25 +87,8 @@ const reconcile = async (): Promise<void> => {
     if (oversizeIds.length) {
       await engine.localDb.clearChangelogEntries(oversizeIds)
     }
-    await engine.pull().catch(() => {})
     const db = engine.localDb
     const remoteSessions = await db.getAllDocuments<SessionDocData>(SESSIONS)
-
-    // 远端 → 本地：远端更新的会话合并进 idb。
-    for (const doc of remoteSessions) {
-      if (doc.deleted_at) {
-        continue
-      }
-      const local = await idb.loadSession(doc.id)
-      if (local && local.updatedAt >= doc.data.updatedAt) {
-        continue
-      }
-      const msgs = await db.queryDocuments<MessageDocData>(
-        messageCollection(doc.id),
-        (data) => data.sessionId === doc.id
-      )
-      await idb.saveSession(assembleSession(doc, msgs.map(messageFromDoc)))
-    }
 
     // 本地 → 远端：本地更新/新增的会话镜像到分桶集合；本地已删除的远端软删除。
     const summaries = await idb.loadSessionSummaries()
@@ -152,6 +135,24 @@ const reconcile = async (): Promise<void> => {
     }
     if (batchBytes > 0) {
       await engine.push().catch(() => {})
+    }
+
+    // 先推本地（含删除）再 pull，避免把缓存/远端旧会话空壳合并回本地、覆盖导入的替换语义。
+    await engine.pull().catch(() => {})
+    const pulled = await db.getAllDocuments<SessionDocData>(SESSIONS)
+    for (const doc of pulled) {
+      if (doc.deleted_at) {
+        continue
+      }
+      const local = await idb.loadSession(doc.id)
+      if (local && local.updatedAt >= doc.data.updatedAt) {
+        continue
+      }
+      const msgs = await db.queryDocuments<MessageDocData>(
+        messageCollection(doc.id),
+        (data) => data.sessionId === doc.id
+      )
+      await idb.saveSession(assembleSession(doc, msgs.map(messageFromDoc)))
     }
   } catch (error) {
     // eslint-disable-next-line no-console
