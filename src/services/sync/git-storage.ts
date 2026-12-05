@@ -117,6 +117,7 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
           await db.deleteDocument(MESSAGES, msg.id)
         }
       }
+      let mirrored = 0
       for (const summary of summaries) {
         const session = await idb.loadSession(summary.id)
         if (!session) {
@@ -125,17 +126,35 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
         await upsert(SESSIONS, session.id, sessionToData(session))
         for (const message of session.messages) {
           await upsert(MESSAGES, message.id, messageToData(session.id, message))
-          if (message.role === 'user') {
-            for (const file of message.files) {
-              const blob = await idb.loadFile(file.id)
-              if (blob) {
-                await uploadFiles([{ id: file.id, blob }])
-              }
+        }
+        // 分批 push，避免单次 changelog 超过 GitHub 单文件 1MiB 限制。
+        if (++mirrored % 100 === 0) {
+          await engine.push()
+        }
+      }
+      // 图片上传与收尾 push 转后台，避免阻塞导入 UI（56MB 级附件逐张上传很慢）。
+      const pendingFiles: StoredFile[] = []
+      for (const summary of summaries) {
+        const session = await idb.loadSession(summary.id)
+        if (!session) {
+          continue
+        }
+        for (const message of session.messages) {
+          if (message.role !== 'user') {
+            continue
+          }
+          for (const file of message.files) {
+            const blob = await idb.loadFile(file.id)
+            if (blob) {
+              pendingFiles.push({ id: file.id, blob })
             }
           }
         }
       }
-      engine.schedulePush()
+      void (async () => {
+        await uploadFiles(pendingFiles)
+        engine.schedulePush()
+      })()
       return summaries
     },
 
