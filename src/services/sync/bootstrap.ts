@@ -13,7 +13,7 @@ import {
   type MessageDocData,
   type SessionDocData,
 } from './codec.js'
-import { SyncEngine } from './engine.js'
+import { SyncEngine, type LocalDB } from './engine.js'
 import { setSyncStatus, useSyncConfig } from './settings.js'
 
 let started = false
@@ -63,8 +63,7 @@ export const initStorage = async (): Promise<void> => {
   }
 }
 
-const upsert = async <T>(collection: string, id: string, data: T): Promise<void> => {
-  const db = engine!.localDb
+const upsert = async <T>(db: LocalDB, collection: string, id: string, data: T): Promise<void> => {
   const updated = await db.updateFields<T>(collection, id, data)
   if (!updated) {
     await db.create<T>(collection, id, data)
@@ -126,12 +125,12 @@ const reconcile = async (): Promise<void> => {
       if (!session) {
         continue
       }
-      await upsert(SESSIONS, session.id, sessionToData(session))
+      await upsert(db, SESSIONS, session.id, sessionToData(session))
       for (const message of session.messages) {
         if (JSON.stringify(message).length > OVERSIZE) {
           continue
         }
-        await upsert(messageCollection(session.id), message.id, messageToData(session.id, message))
+        await upsert(db, messageCollection(session.id), message.id, messageToData(session.id, message))
       }
       if (++changed % 20 === 0) {
         await engine.push().catch(() => {})
@@ -165,6 +164,7 @@ export const rebuildSyncFromLocal = async (): Promise<number> => {
   if (!engine) {
     return 0
   }
+  const db = engine.localDb
   const summaries = await idb.loadSessionSummaries()
   let mirrored = 0
   for (const summary of summaries) {
@@ -172,12 +172,12 @@ export const rebuildSyncFromLocal = async (): Promise<number> => {
     if (!session) {
       continue
     }
-    await upsert(SESSIONS, session.id, sessionToData(session))
+    await upsert(db, SESSIONS, session.id, sessionToData(session))
     for (const message of session.messages) {
       if (JSON.stringify(message).length > OVERSIZE) {
         continue
       }
-      await upsert(messageCollection(session.id), message.id, messageToData(session.id, message))
+      await upsert(db, messageCollection(session.id), message.id, messageToData(session.id, message))
     }
     if (++mirrored % 20 === 0) {
       await engine.push().catch(() => {})
