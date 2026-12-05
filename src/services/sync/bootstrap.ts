@@ -1,6 +1,14 @@
 import { setBackend } from '../storage/backend.js'
 import { idbStorage } from '../storage/idb.js'
-import { MESSAGE_BUCKET_COUNT, SESSIONS, messageBucket } from './codec.js'
+import * as idb from '../chat/db.js'
+import {
+  MESSAGE_BUCKET_COUNT,
+  SESSIONS,
+  messageBucket,
+  messageCollection,
+  messageToData,
+  sessionToData,
+} from './codec.js'
 import { SyncEngine } from './engine.js'
 import { createGitStorage } from './git-storage.js'
 import { setSyncStatus, useSyncConfig } from './settings.js'
@@ -65,4 +73,35 @@ export const resetSync = async (): Promise<void> => {
   }
   await engine.reset()
   location.reload()
+}
+
+/** 从本地 idb 正式数据重建同步库（分桶镜像+分批 push），修复同步库残缺/旧单集合残留。 */
+export const rebuildSyncFromLocal = async (): Promise<number> => {
+  if (!engine) {
+    return 0
+  }
+  const db = engine.localDb
+  const upsert = async <T>(collection: string, id: string, data: T): Promise<void> => {
+    const updated = await db.updateFields<T>(collection, id, data)
+    if (!updated) {
+      await db.create<T>(collection, id, data)
+    }
+  }
+  const summaries = await idb.loadSessionSummaries()
+  let mirrored = 0
+  for (const summary of summaries) {
+    const session = await idb.loadSession(summary.id)
+    if (!session) {
+      continue
+    }
+    await upsert(SESSIONS, session.id, sessionToData(session))
+    for (const message of session.messages) {
+      await upsert(messageCollection(session.id), message.id, messageToData(session.id, message))
+    }
+    if (++mirrored % 20 === 0) {
+      await engine.push()
+    }
+  }
+  await engine.push()
+  return mirrored
 }

@@ -192,4 +192,7 @@ export const zh = {
   syncReset: '清空本地缓存并重新拉取',
   searchSessionsPlaceholder: '搜索对话内容…',
   searchNoResults: '无匹配对话',
+  syncRebuild: '从本地缓存重建同步',
+  syncRebuilt: '已重建 {count} 个会话到同步库',
+  syncRebuildFailed: '重建同步失败，请重试',
 } as const

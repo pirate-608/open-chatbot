@@ -203,4 +203,7 @@ export const en = {
   syncReset: 'Clear local cache & re-pull',
   searchSessionsPlaceholder: 'Search chat content…',
   searchNoResults: 'No matching chats',
+  syncRebuild: 'Rebuild sync from local cache',
+  syncRebuilt: 'Rebuilt {count} sessions into sync store',
+  syncRebuildFailed: 'Rebuild failed, please retry',
 } satisfies Record<keyof typeof zh, string>

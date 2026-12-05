@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { resetSync, syncNow } from '../../services/sync/bootstrap.js'
+import { rebuildSyncFromLocal, resetSync, syncNow } from '../../services/sync/bootstrap.js'
 import { setSyncConfig, useSyncConfig, useSyncStatus } from '../../services/sync/settings.js'
 import { Button } from '../base/Button.js'
+import { showToast } from '../base/toastState.js'
 import styles from './Settings.module.css'
 
 const Field = ({
@@ -46,6 +47,7 @@ export const SyncSettings = () => {
   const [repo, setRepo] = useState(config.repo)
   const [branch, setBranch] = useState(config.branch)
   const [token, setToken] = useState(config.token)
+  const [rebuilding, setRebuilding] = useState(false)
 
   const dirty =
     enabled !== config.enabled ||
@@ -108,6 +110,22 @@ export const SyncSettings = () => {
         {config.enabled ? (
           <Button variant="dangerOutlined" size="m" onClick={() => void resetSync()}>
             {t('syncReset')}
+          </Button>
+        ) : null}
+        {config.enabled ? (
+          <Button
+            variant="outlined"
+            size="m"
+            disabled={rebuilding}
+            onClick={() => {
+              setRebuilding(true)
+              void rebuildSyncFromLocal()
+                .then((count) => showToast({ key: 'syncRebuilt', params: { count } }))
+                .catch(() => showToast({ key: 'syncRebuildFailed', type: 'error' }))
+                .finally(() => setRebuilding(false))
+            }}
+          >
+            {t('syncRebuild')}
           </Button>
         ) : null}
       </div>
