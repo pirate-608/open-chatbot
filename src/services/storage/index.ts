@@ -1,5 +1,6 @@
 import type { ChatStorage } from './port.js'
 import { getBackend } from './backend.js'
+import { syncDeleteSession, syncReplaceSessions } from '../sync/bootstrap.js'
 
 export { setBackend, getBackend } from './backend.js'
 export type { ChatStorage, StoredFile } from './port.js'
@@ -16,7 +17,10 @@ export const saveSession: ChatStorage['saveSession'] = (session, files) =>
   getBackend().saveSession(session, files)
 export const renameSession: ChatStorage['renameSession'] = (id, title) =>
   getBackend().renameSession(id, title)
-export const deleteSession: ChatStorage['deleteSession'] = (id) => getBackend().deleteSession(id)
+export const deleteSession: ChatStorage['deleteSession'] = async (id) => {
+  await getBackend().deleteSession(id)
+  void syncDeleteSession(id)
+}
 export const saveFiles: ChatStorage['saveFiles'] = (files) => getBackend().saveFiles(files)
 export const loadFile: ChatStorage['loadFile'] = (id) => getBackend().loadFile(id)
 export const clearStaging: ChatStorage['clearStaging'] = () => getBackend().clearStaging()
@@ -26,6 +30,10 @@ export const saveStagingFiles: ChatStorage['saveStagingFiles'] = (files) =>
   getBackend().saveStagingFiles(files)
 export const updateStagingFileTypes: ChatStorage['updateStagingFileTypes'] = (types, ids) =>
   getBackend().updateStagingFileTypes(types, ids)
-export const commitStaging: ChatStorage['commitStaging'] = () => getBackend().commitStaging()
+export const commitStaging: ChatStorage['commitStaging'] = async () => {
+  const summaries = await getBackend().commitStaging()
+  void syncReplaceSessions(new Set(summaries.map((summary) => summary.id)))
+  return summaries
+}
 export const reportStorageError: ChatStorage['reportStorageError'] = (action) =>
   getBackend().reportStorageError(action)

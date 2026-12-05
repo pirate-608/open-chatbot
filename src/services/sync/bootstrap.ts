@@ -101,26 +101,26 @@ const reconcile = async (): Promise<void> => {
   reconciling = true
   try {
     const db = engine.localDb
+    // 先 pull，再双向合并；不做"远端有本地没有就删"的批量删除（多设备下会误删他端新会话）。
+    await engine.pull().catch(() => {})
     const remoteSessions = await db.getAllDocuments<SessionDocData>(SESSIONS)
-
-    // 本地 → 远端：本地更新/新增的会话镜像到分桶集合；本地已删除的远端软删除。
-    const summaries = await idb.loadSessionSummaries()
-    const localIds = new Set(summaries.map((summary) => summary.id))
-    let deleted = 0
     for (const doc of remoteSessions) {
-      if (localIds.has(doc.id)) {
+      if (doc.deleted_at) {
         continue
       }
-      await db.deleteDocument(SESSIONS, doc.id)
-      deleted++
+      const local = await idb.loadSession(doc.id)
+      if (local && local.updatedAt >= doc.data.updatedAt) {
+        continue
+      }
       const msgs = await db.queryDocuments<MessageDocData>(
         messageCollection(doc.id),
         (data) => data.sessionId === doc.id
       )
-      for (const msg of msgs) {
-        await db.deleteDocument(messageCollection(doc.id), msg.id)
-      }
+      await idb.saveSession(assembleSession(doc, msgs.map(messageFromDoc)))
     }
+
+    // 本地 → 远端：仅镜像本地更新/新增的会话。
+    const summaries = await idb.loadSessionSummaries()
     let changed = 0
     for (const summary of summaries) {
       const remote = await db.getDocument<SessionDocData>(SESSIONS, summary.id)
@@ -142,27 +142,9 @@ const reconcile = async (): Promise<void> => {
       }
       changed++
     }
-    if (changed > 0 || deleted > 0) {
+    if (changed > 0) {
       await trimQueue(db)
       await engine.push().catch(() => {})
-    }
-
-    // 先推本地（含删除）再 pull，避免把缓存/远端旧会话空壳合并回本地、覆盖导入的替换语义。
-    await engine.pull().catch(() => {})
-    const pulled = await db.getAllDocuments<SessionDocData>(SESSIONS)
-    for (const doc of pulled) {
-      if (doc.deleted_at) {
-        continue
-      }
-      const local = await idb.loadSession(doc.id)
-      if (local && local.updatedAt >= doc.data.updatedAt) {
-        continue
-      }
-      const msgs = await db.queryDocuments<MessageDocData>(
-        messageCollection(doc.id),
-        (data) => data.sessionId === doc.id
-      )
-      await idb.saveSession(assembleSession(doc, msgs.map(messageFromDoc)))
     }
   } catch (error) {
     // eslint-disable-next-line no-console
@@ -174,6 +156,49 @@ const reconcile = async (): Promise<void> => {
 
 /** 手动触发一次同步（供设置界面「立即同步」按钮）。 */
 export const syncNow = (): Promise<void> => reconcile()
+
+/** 单会话删除的显式同步（写操作时调用，避免 reconcile 批量误删）。 */
+export const syncDeleteSession = async (id: string): Promise<void> => {
+  if (!engine) {
+    return
+  }
+  const db = engine.localDb
+  await db.deleteDocument(SESSIONS, id)
+  const msgs = await db.queryDocuments<MessageDocData>(
+    messageCollection(id),
+    (data) => data.sessionId === id
+  )
+  for (const msg of msgs) {
+    await db.deleteDocument(messageCollection(id), msg.id)
+  }
+  await trimQueue(db)
+  await engine.push().catch(() => {})
+}
+
+/** 导入替换后的显式同步：先删远端多余会话并 push，再后台镜像本地全量。 */
+export const syncReplaceSessions = async (keepIds: Set<string>): Promise<void> => {
+  if (!engine) {
+    return
+  }
+  const db = engine.localDb
+  const remote = await db.getAllDocuments<SessionDocData>(SESSIONS)
+  for (const doc of remote) {
+    if (keepIds.has(doc.id)) {
+      continue
+    }
+    await db.deleteDocument(SESSIONS, doc.id)
+    const msgs = await db.queryDocuments<MessageDocData>(
+      messageCollection(doc.id),
+      (data) => data.sessionId === doc.id
+    )
+    for (const msg of msgs) {
+      await db.deleteDocument(messageCollection(doc.id), msg.id)
+    }
+  }
+  await trimQueue(db)
+  await engine.push().catch(() => {})
+  void rebuildSyncFromLocal()
+}
 
 /** 清空本地同步缓存并重载：重载后全量重拉远端，用于修复本地缓存损坏/乱码。 */
 export const resetSync = async (): Promise<void> => {
