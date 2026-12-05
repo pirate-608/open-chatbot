@@ -39,15 +39,17 @@ const time: Read<string> = (value) => {
     return invalid()
   }
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?Z$/.exec(value)
-  if (!match) {
-    return invalid()
+  if (match) {
+    // Date 只保留毫秒；校验时补齐/截断精度，返回时保留原文，避免丢失微秒或纳秒。
+    const milliseconds = `${match[1]}.${(match[2] ?? '').padEnd(3, '0').slice(0, 3)}Z`
+    const parsed = new Date(milliseconds)
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString() === milliseconds
+      ? value
+      : invalid()
   }
-  // Date 只保留毫秒；校验时补齐/截断精度，返回时保留原文，避免丢失微秒或纳秒。
-  const milliseconds = `${match[1]}.${(match[2] ?? '').padEnd(3, '0').slice(0, 3)}Z`
-  const parsed = new Date(milliseconds)
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === milliseconds
-    ? value
-    : invalid()
+  // 官方导出偶发非 ISO 本地时间（如 11/10/2026 15:51:56）；可解析则归一化为 ISO，避免整包导入失败。
+  const fallback = new Date(value)
+  return Number.isFinite(fallback.getTime()) ? fallback.toISOString() : invalid()
 }
 
 const nullable =
