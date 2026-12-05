@@ -3,9 +3,9 @@ import * as idb from '../chat/db.js'
 import { MAX_CONTENT_API_BYTES } from './engine.js'
 import type { SyncEngine } from './engine.js'
 import {
-  MESSAGES,
   SESSIONS,
   assembleSession,
+  messageCollection,
   messageFromDoc,
   messageToData,
   sessionToData,
@@ -58,14 +58,14 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
       if (!meta || meta.deleted_at) {
         return undefined
       }
-      const docs = await db.queryDocuments<MessageDocData>(MESSAGES, (data) => data.sessionId === id)
+      const docs = await db.queryDocuments<MessageDocData>(messageCollection(id), (data) => data.sessionId === id)
       return assembleSession(meta, docs.map(messageFromDoc))
     },
 
     async saveSession(session, files) {
       await upsert(SESSIONS, session.id, sessionToData(session))
       for (const message of session.messages) {
-        await upsert(MESSAGES, message.id, messageToData(session.id, message))
+        await upsert(messageCollection(session.id), message.id, messageToData(session.id, message))
       }
       if (files?.length) {
         await uploadFiles(files)
@@ -80,9 +80,9 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
 
     async deleteSession(id) {
       await db.deleteDocument(SESSIONS, id)
-      const docs = await db.queryDocuments<MessageDocData>(MESSAGES, (data) => data.sessionId === id)
+      const docs = await db.queryDocuments<MessageDocData>(messageCollection(id), (data) => data.sessionId === id)
       for (const doc of docs) {
-        await db.deleteDocument(MESSAGES, doc.id)
+        await db.deleteDocument(messageCollection(id), doc.id)
       }
       engine.schedulePush()
     },
@@ -112,9 +112,9 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
           continue
         }
         await db.deleteDocument(SESSIONS, doc.id)
-        const msgs = await db.queryDocuments<MessageDocData>(MESSAGES, (data) => data.sessionId === doc.id)
+        const msgs = await db.queryDocuments<MessageDocData>(messageCollection(doc.id), (data) => data.sessionId === doc.id)
         for (const msg of msgs) {
-          await db.deleteDocument(MESSAGES, msg.id)
+          await db.deleteDocument(messageCollection(doc.id), msg.id)
         }
       }
       let mirrored = 0
@@ -125,10 +125,10 @@ export const createGitStorage = (engine: SyncEngine): ChatStorage => {
         }
         await upsert(SESSIONS, session.id, sessionToData(session))
         for (const message of session.messages) {
-          await upsert(MESSAGES, message.id, messageToData(session.id, message))
+          await upsert(messageCollection(session.id), message.id, messageToData(session.id, message))
         }
         // 分批 push，避免单次 changelog 超过 GitHub 单文件 1MiB 限制。
-        if (++mirrored % 100 === 0) {
+        if (++mirrored % 20 === 0) {
           await engine.push()
         }
       }

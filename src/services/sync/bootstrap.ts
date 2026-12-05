@@ -1,6 +1,6 @@
 import { setBackend } from '../storage/backend.js'
 import { idbStorage } from '../storage/idb.js'
-import { MESSAGES, SESSIONS } from './codec.js'
+import { MESSAGE_BUCKET_COUNT, SESSIONS, messageBucket } from './codec.js'
 import { SyncEngine } from './engine.js'
 import { createGitStorage } from './git-storage.js'
 import { setSyncStatus, useSyncConfig } from './settings.js'
@@ -31,7 +31,10 @@ export const initStorage = async (): Promise<void> => {
       branch: config.branch,
       onStatus: setSyncStatus,
     })
-    await engine.init(config.token, [SESSIONS, MESSAGES])
+    await engine.init(config.token, [
+      SESSIONS,
+      ...Array.from({ length: MESSAGE_BUCKET_COUNT }, (_, index) => messageBucket(index)),
+    ])
     await engine.pull()
     engine.startAutoSync(60_000)
     setBackend(createGitStorage(engine))

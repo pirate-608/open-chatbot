@@ -11,6 +11,20 @@ import type { SyncedDocument } from './engine.js'
 export const SESSIONS = 'sessions'
 export const MESSAGES = 'messages'
 
+/**
+ * 消息按会话哈希分桶到多个集合：gittersync 每集合单文件，而 GitHub Contents API
+ * 单文件 ≤1MiB；全部消息放一个集合会超限导致 push 永远失败。分桶把每桶文件控制在限额内。
+ */
+export const MESSAGE_BUCKET_COUNT = 64
+export const messageBucket = (index: number): string => `msg_${index}`
+export const messageCollection = (sessionId: string): string => {
+  let hash = 0
+  for (let i = 0; i < sessionId.length; i++) {
+    hash = (hash * 31 + sessionId.charCodeAt(i)) | 0
+  }
+  return messageBucket(((hash % MESSAGE_BUCKET_COUNT) + MESSAGE_BUCKET_COUNT) % MESSAGE_BUCKET_COUNT)
+}
+
 export interface SessionDocData {
   title: string
   createdAt: number
